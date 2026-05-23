@@ -1,139 +1,246 @@
 /* eslint-disable prettier/prettier */
-import {
-  Injectable,
-  ConflictException,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import * as bcrypt from 'bcrypt';
+import { Repository, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
+import { Livre } from '../livre/livre.entite';
+import { Page } from '../page/page.entite';
+import { Audio } from '../audio/audio.entite';
+import { UpdateLivreDto } from '../livre/DTO/update-livre.dto';
 
-import { Admin } from './admin.entite';
-import { CreateAdminDto } from './AdminDTO';
 
-import { Livre } from 'src/Livre/Livre.entite';
-import { Chapitre } from 'src/Chapitre/Chapitre.entite';
-import { Audio } from 'src/Audio/Audio.entite';
-
+import * as fs from 'fs/promises';
+import * as path from 'path';
+import { convert } from 'pdf-poppler';
 
 @Injectable()
 export class AdminService {
   constructor(
-    @InjectRepository(Admin)
-    private adminRepository: Repository<Admin>,
-
     @InjectRepository(Livre)
     private livreRepository: Repository<Livre>,
 
-    @InjectRepository(Chapitre)
-    private chapitreRepository: Repository<Chapitre>,
+    @InjectRepository(Page)
+    private pageRepository: Repository<Page>,
 
     @InjectRepository(Audio)
     private audioRepository: Repository<Audio>,
   ) {}
 
-  // === ADMIN ===
-
-  // admin.service.ts
-async create(createAdminDto: CreateAdminDto): Promise<Admin> {
-  const { email, password } = createAdminDto;
-
-  // Vérification du mot de passe
-  if (!password) {
-    throw new Error('Password is required');
-  }
-
-  const existingAdmin = await this.findByEmail(email);
-  if (existingAdmin) {
-    throw new ConflictException('Cet email est déjà utilisé.');
-  }
-
-  // Hachage du mot de passe avec bcrypt
-  const hashedPassword = await bcrypt.hash(password, 10);
-
-  const admin = this.adminRepository.create({
-    email,
-    password: hashedPassword,
-  });
-
-  return this.adminRepository.save(admin);
-}
-
-  async findByEmail(email: string): Promise<Admin | null> {
-    return this.adminRepository.findOne({ where: { email } });
-  }
-
-  // === LIVRES ===
-
-  async ajouterLivre(data: Partial<Livre>): Promise<Livre> {
-    const livre = this.livreRepository.create(data);
-    return this.livreRepository.save(livre);
-  }
-
-  async modifierLivre(id: number, data: Partial<Livre>): Promise<Livre> {
-    const livre = await this.livreRepository.findOne({ where: { id } });
-    if (!livre) throw new NotFoundException('Livre non trouvé');
-
-    Object.assign(livre, data);
-    return this.livreRepository.save(livre);
-  }
-
-  async supprimerLivre(id: number): Promise<void> {
-    const result = await this.livreRepository.delete(id);
-    if (result.affected === 0) {
-      throw new NotFoundException('Livre non trouvé');
+  // =========================
+  // 1. Upload livre + cover
+  // =========================
+  async uploadLivreEtCover(
+    titre: string,
+    auteur: string,
+    description: string,
+    categorie: string,
+    pdfFile: Express.Multer.File,
+    coverFile: Express.Multer.File,
+  ) {
+    if (!pdfFile || !coverFile) {
+      throw new BadRequestException('PDF ou couverture manquant');
     }
-  }
 
-  async getAllLivres(): Promise<Livre[]> {
-    return this.livreRepository.find();
-  }
+    const livre = await this.livreRepository.save({
+      titre,
+      auteur,
+      description,
+      categorie,
+      fichierPdf: pdfFile.filename,
+      cover: coverFile.filename,
+    });
 
-  async getLivreById(id: number): Promise<Livre> {
-    const livre = await this.livreRepository.findOne({ where: { id } });
-    if (!livre) throw new NotFoundException('Livre non trouvé');
+    await this.splitPdfIntoImages(pdfFile.path, livre);
+
     return livre;
   }
 
-  // === CHAPITRES ===
+  // =========================
+  // 2. PDF → images
+  // =========================
+  async splitPdfIntoImages(pdfPath: string, livre: Livre): Promise<void> {
+    const outputDir = path.join(
+      process.cwd(),
+      'uploads',
+      'pages',
+      `${livre.id}`,
+    );
 
-  async ajouterChapitre(data: Partial<Chapitre>): Promise<Chapitre> {
-    const chapitre = this.chapitreRepository.create(data);
-    return this.chapitreRepository.save(chapitre);
+    await fs.mkdir(outputDir, { recursive: true });
+
+    const options = {
+      format: 'jpeg',
+      out_dir: outputDir,
+      out_prefix: 'page',
+      page: null,
+    };
+
+    try {
+      await convert(pdfPath, options);
+    } catch (error) {
+      console.error('Erreur conversion PDF :', error);
+      throw new Error('Échec conversion PDF');
+    }
+
+    const files = await fs.readdir(outputDir);
+
+    const images = files
+      .filter((f) => f.endsWith('.jpg') || f.endsWith('.jpeg'))
+      .sort((a, b) => {
+        const numA = parseInt(a.replace(/\D/g, '')) || 0;
+        const numB = parseInt(b.replace(/\D/g, '')) || 0;
+        return numA - numB;
+      });
+
+    if (!images.length) {
+      throw new Error('Aucune page générée depuis le PDF');
+    }
+
+    // =========================
+    // Création des pages
+    // =========================
+    for (let i = 0; i < images.length; i++) {
+      await this.pageRepository.save({
+        livre: { id: livre.id },
+        numero: i + 1,
+        imagePath: `pages/${livre.id}/${images[i]}`, // ✅ FIX IMPORTANT
+      });
+    }
+
+    console.log(`✔ ${images.length} pages créées`);
   }
 
-  async modifierChapitre(id: number, data: Partial<Chapitre>): Promise<Chapitre> {
-    const chapitre = await this.chapitreRepository.findOne({ where: { id } });
-    if (!chapitre) throw new NotFoundException('Chapitre non trouvé');
+  // =========================
+  // 3. Upload audio
+  // =========================
+  async uploadAudio(
+    livreId: number,
+    file: Express.Multer.File,
+    pageDebut: number,
+    pageFin: number,
+  ) {
+    const livre = await this.livreRepository.findOne({ where: { id: livreId } });
+    if (!livre) throw new NotFoundException('Livre non trouvé');
 
-    Object.assign(chapitre, data);
-    return this.chapitreRepository.save(chapitre);
+    pageDebut = Number(pageDebut);
+    pageFin = Number(pageFin);
+
+    if (isNaN(pageDebut) || isNaN(pageFin)) {
+      throw new BadRequestException('Pages invalides');
+    }
+
+    if (pageDebut < 1) pageDebut = 1;
+    if (pageFin < pageDebut) pageFin = pageDebut;
+
+    return this.audioRepository.save({
+      livre,
+      pageDebut,
+      pageFin,
+      fichierAudio: file.filename,
+    });
   }
 
-  async supprimerChapitre(id: number): Promise<{ message: string }> {
-    const result = await this.chapitreRepository.delete(id);
-    if (result.affected === 0) throw new NotFoundException('Chapitre non trouvé');
-    return { message: 'Chapitre supprimé avec succès' };
+  // =========================
+  // 4. Livre
+  // =========================
+  async getLivreById(id: number) {
+    return this.livreRepository.findOne({ where: { id } });
   }
 
-  // === AUDIOS ===
-
-  async ajouterAudio(data: Partial<Audio>): Promise<Audio> {
-    const audio = this.audioRepository.create(data);
-    return this.audioRepository.save(audio);
+  async getAllLivres() {
+    return this.livreRepository.find();
   }
 
-  async modifierAudio(id: number, data: Partial<Audio>): Promise<Audio> {
-    const audio = await this.audioRepository.findOne({ where: { id } });
-    if (!audio) throw new NotFoundException('Audio non trouvé');
-
-    Object.assign(audio, data);
-    return this.audioRepository.save(audio);
+  // =========================
+  // 5. Pages
+  // =========================
+  async getPagesByLivre(livreId: number) {
+    return this.pageRepository.find({
+      where: { livre: { id: livreId } },
+      order: { numero: 'ASC' },
+    });
   }
 
-  async supprimerAudio(id: number): Promise<{ message: string }> {
-    const result = await this.audioRepository.delete(id);
-    if (result.affected === 0) throw new NotFoundException('Audio non trouvé');
-    return { message: 'Audio supprimé avec succès' };
+  // =========================
+  // 6. Audios
+  // =========================
+  async getAudiosByLivre(livreId: number) {
+    return this.audioRepository.find({
+      where: { livre: { id: livreId } },
+      order: { pageDebut: 'ASC' },
+    });
+  }
+
+  // =========================
+  // 7. Audio par page
+  // =========================
+  async getAudioForPage(livreId: number, pageNum: number) {
+    const audio = await this.audioRepository.findOne({
+      where: {
+        livre: { id: livreId },
+        pageDebut: LessThanOrEqual(pageNum),
+        pageFin: MoreThanOrEqual(pageNum),
+      },
+    });
+
+    if (!audio) return null;
+
+    return { fichierAudio: audio.fichierAudio };
+  }
+
+  // =========================
+  // 8. Suppression
+  // =========================
+  async deleteLivre(livreId: number) {
+    const livre = await this.livreRepository.findOne({ where: { id: livreId } });
+    if (!livre) throw new NotFoundException('Livre non trouvé');
+
+    await this.pageRepository.delete({ livre: { id: livreId } });
+    await this.audioRepository.delete({ livre: { id: livreId } });
+    await this.livreRepository.delete(livreId);
+
+    const pdfPath = path.join(process.cwd(), 'uploads/pdf', livre.fichierPdf);
+    const coverPath = path.join(process.cwd(), 'uploads/images', livre.cover);
+
+    await fs.unlink(pdfPath).catch(() => {});
+    await fs.unlink(coverPath).catch(() => {});
+
+    return { message: 'Livre supprimé avec succès' };
+  }
+
+  // =========================
+  // 9. Update livre
+  // =========================
+  async updateLivre(
+    id: number,
+    dto: UpdateLivreDto,
+    pdfFile?: Express.Multer.File,
+    coverFile?: Express.Multer.File,
+  ) {
+    const livre = await this.livreRepository.findOne({ where: { id } });
+    if (!livre) throw new NotFoundException('Livre non trouvé');
+
+    Object.assign(livre, dto);
+
+    // PDF update
+    if (pdfFile) {
+      const oldPdfPath = path.join(process.cwd(), 'uploads/pdf', livre.fichierPdf);
+      await fs.unlink(oldPdfPath).catch(() => {});
+
+      await this.pageRepository.delete({ livre: { id } });
+
+      livre.fichierPdf = pdfFile.filename;
+
+      await this.splitPdfIntoImages(pdfFile.path, livre);
+    }
+
+    // Cover update
+    if (coverFile) {
+      const oldCoverPath = path.join(process.cwd(), 'uploads/images', livre.cover);
+      await fs.unlink(oldCoverPath).catch(() => {});
+
+      livre.cover = coverFile.filename;
+    }
+
+    return this.livreRepository.save(livre);
   }
 }

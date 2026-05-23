@@ -1,24 +1,38 @@
+/* eslint-disable prettier/prettier */ 
 /* eslint-disable prettier/prettier */
-import { Entity, PrimaryGeneratedColumn, Column } from "typeorm";
+// src/livre/entities/livre.entity.ts
+import { Entity, PrimaryGeneratedColumn, Column, OneToMany } from 'typeorm';
+import { Page } from '../page/page.entite';
+import { Audio } from '../audio/audio.entite';
 
 @Entity()
 export class Livre {
   @PrimaryGeneratedColumn()
-  id: number;
+  id!: number;
 
   @Column()
-  titre: string;
+  titre!: string;
 
   @Column()
-  format: string;
+  auteur!: string;
 
   @Column()
-  urlPdf: string;
+  fichierPdf!: string;
 
-  @Column()
-  status: string;
+  @Column({ nullable: true })
+  cover!: string;
+  @Column({ nullable: true })
+  description!: string;
+  @Column({ nullable: true })
+  categorie!: string;
 
-  @Column()
-  langue: string;
-    static Chapitre: any;
+  @OneToMany(() => Page, page => page.livre, { cascade: ['remove'] })
+  pages!: Page[];
+
+  @OneToMany(() => Audio, audio => audio.livre, { cascade: ['remove'] })
+  audios!: Audio[];
+  historique: any;
+
+
 }
+

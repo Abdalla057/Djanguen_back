@@ -1,121 +1,262 @@
 /* eslint-disable prettier/prettier */
-/* eslint-disable prettier/prettier */
 import {
-  Controller,
-  Post,
-  Body,
-  Put,
-  Delete,
-  Param,
-  ParseIntPipe,
-  Get,
-  Query,
-  UseGuards,
-  BadRequestException,
+  Controller, Post, Delete, Patch, Get, Param, Body,
+  UploadedFile, UploadedFiles, UseInterceptors,
+  BadRequestException, NotFoundException,
 } from '@nestjs/common';
+
+import { FileInterceptor, FileFieldsInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { extname } from 'path';
+
 import { AdminService } from './admin.service';
-import { CreateAdminDto } from './AdminDTO';
-import { CreateLivreDto } from 'src/Livre/livre.dto';
-import { CreateAudioDto } from 'src/Audio/audio.dto';
-import { JwtAuthGuard } from 'src/auth/JWTAuthGuard';
-import { UpdateChapitreDto } from 'src/Chapitre/update.dto';
+import { CreateAudioDto } from '../audio/DTO/audio.dto';
+import { CreateLivreDto } from '../livre/DTO/livre.dto';
+import { UpdateLivreDto } from '../livre/DTO/update-livre.dto';
+
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiParam,
+  ApiConsumes,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
+
+@ApiTags('Admin')
+@ApiBearerAuth('access-token')
 @Controller('admin')
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 
-  // === AUTHENTIFICATION ===
-
-  @Post('create')
-  async createAdmin(@Body() dto: CreateAdminDto) {
-    if (!dto.password) {
-      throw new BadRequestException('Password is required');
-    }
-    return this.adminService.create(dto);
+  // =========================
+  // PING
+  // =========================
+  @Get('ping')
+  @ApiOperation({ summary: 'Tester le serveur' })
+  @ApiResponse({ status: 200, description: 'Serveur actif' })
+  getPing() {
+    return { message: 'Serveur actif' };
   }
 
-  @Get('test')
-  async testFindAdmin(@Query('email') email: string) {
-    const admin = await this.adminService.findByEmail(email);
-    return admin ?? { message: 'Admin non trouvé' };
-  }
-
-  // === LIVRES ===
-
-  @UseGuards(JwtAuthGuard)
-  @Post('livres')
-  async ajouterLivre(@Body() data: CreateLivreDto) {
-    return this.adminService.ajouterLivre(data);
-  }
-
-  @UseGuards(JwtAuthGuard)
-  @Put('livres/:id')
-  async modifierLivre(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() data: CreateLivreDto,
+  // =========================
+  // AJOUT LIVRE + PDF + COVER
+  // =========================
+  @Post('livre')
+  @ApiOperation({ summary: 'Créer un livre avec PDF et image de couverture' })
+  @ApiConsumes('multipart/form-data')
+  @ApiResponse({ status: 201, description: 'Livre créé avec succès' })
+  @ApiResponse({ status: 400, description: 'Fichiers manquants' })
+  @UseInterceptors(
+    FileFieldsInterceptor(
+      [
+        { name: 'pdf', maxCount: 1 },
+        { name: 'cover', maxCount: 1 },
+      ],
+      {
+        storage: diskStorage({
+          destination: (req, file, cb) => {
+            if (file.fieldname === 'pdf') cb(null, './uploads/pdf');
+            else if (file.fieldname === 'cover') cb(null, './uploads/images');
+          },
+          filename: (req, file, cb) => {
+            const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
+            const ext = extname(file.originalname);
+            const prefix = file.fieldname === 'pdf' ? 'pdf-' : 'cover-';
+            cb(null, prefix + uniqueSuffix + ext);
+          },
+        }),
+      },
+    ),
+  )
+  uploadLivreEtCover(
+    @UploadedFiles()
+    files: { pdf?: Express.Multer.File[]; cover?: Express.Multer.File[] },
+    @Body() dto: CreateLivreDto,
   ) {
-    return this.adminService.modifierLivre(id, data);
+    const pdfFile = files?.pdf?.[0];
+    const coverFile = files?.cover?.[0];
+
+    if (!pdfFile) throw new BadRequestException('PDF manquant');
+    if (!coverFile) throw new BadRequestException('Image de couverture manquante');
+
+    return this.adminService.uploadLivreEtCover(
+      dto.titre,
+      dto.auteur,
+      dto.description,
+      dto.categorie,
+      pdfFile,
+      coverFile,
+    );
   }
 
-  @UseGuards(JwtAuthGuard)
-  @Delete('livres/:id')
-  async supprimerLivre(@Param('id', ParseIntPipe) id: number) {
-    return this.adminService.supprimerLivre(id);
+  // =========================
+  // UPLOAD AUDIO
+  // =========================
+  @Post('upload-audio/:livreId')
+  @ApiOperation({ summary: 'Uploader un audio pour un livre' })
+  @ApiParam({ name: 'livreId', type: Number })
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: diskStorage({
+        destination: './uploads/audio',
+        filename: (req, file, cb) =>
+          cb(null, Date.now() + '-' + file.originalname),
+      }),
+    }),
+  )
+  async uploadAudio(
+    @UploadedFile() file: Express.Multer.File,
+    @Param('livreId') livreIdParam: string,
+    @Body() dto: CreateAudioDto,
+  ) {
+    const livreId = parseInt(livreIdParam, 10);
+    if (isNaN(livreId)) throw new BadRequestException(`ID invalide`);
+
+    if (!file) throw new BadRequestException('Aucun fichier audio reçu');
+
+    return this.adminService.uploadAudio(
+      livreId,
+      file,
+      dto.pageDebut,
+      dto.pageFin,
+    );
   }
 
-  @Get('livres')
-  async getAllLivres() {
+  // =========================
+  // GET LIVRE BY ID
+  // =========================
+  @Get('livre/:id')
+  @ApiOperation({ summary: 'Récupérer un livre par ID' })
+  @ApiParam({ name: 'id', type: Number })
+  async getLivreById(@Param('id') id: string) {
+    const livreId = parseInt(id, 10);
+    if (isNaN(livreId)) throw new BadRequestException('ID invalide');
+
+    const livre = await this.adminService.getLivreById(livreId);
+    if (!livre) throw new NotFoundException('Livre introuvable');
+
+    return livre;
+  }
+
+  // =========================
+  // PAGES LIVRE
+  // =========================
+  @Get('livre/:id/pages')
+  @ApiOperation({ summary: 'Lister les pages d’un livre' })
+  async getPagesByLivre(@Param('id') id: string) {
+    const livreId = parseInt(id, 10);
+    if (isNaN(livreId)) throw new BadRequestException('ID invalide');
+
+    return this.adminService.getPagesByLivre(livreId);
+  }
+
+  // =========================
+  // AUDIOS LIVRE
+  // =========================
+  @Get('livre/:id/audios')
+  @ApiOperation({ summary: 'Lister les audios d’un livre' })
+  async getAudiosByLivre(@Param('id') id: string) {
+    const livreId = parseInt(id, 10);
+    if (isNaN(livreId)) throw new BadRequestException('ID invalide');
+
+    return this.adminService.getAudiosByLivre(livreId);
+  }
+
+  // =========================
+  // AUDIO PAR PAGE
+  // =========================
+  @Get('livre/:id/page/:num/audio')
+  @ApiOperation({ summary: 'Récupérer l’audio d’une page' })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiParam({ name: 'num', type: Number })
+  async getAudioForPage(
+    @Param('id') livreId: string,
+    @Param('num') pageNum: string,
+  ) {
+    const livreIdNum = parseInt(livreId, 10);
+    const num = parseInt(pageNum, 10);
+
+    if (isNaN(livreIdNum) || isNaN(num)) {
+      throw new BadRequestException('Paramètre invalide');
+    }
+
+    const audioData = await this.adminService.getAudioForPage(livreIdNum, num);
+
+    if (!audioData) {
+      throw new NotFoundException('Audio introuvable');
+    }
+
+    return { fichierAudio: audioData.fichierAudio };
+  }
+
+  // =========================
+  // DELETE LIVRE
+  // =========================
+  @Delete('livre/:id')
+  @ApiOperation({ summary: 'Supprimer un livre' })
+  async deleteLivre(@Param('id') id: string) {
+    const livreId = parseInt(id, 10);
+    if (isNaN(livreId)) throw new BadRequestException('ID invalide');
+
+    return this.adminService.deleteLivre(livreId);
+  }
+
+  // =========================
+  // UPDATE LIVRE
+  // =========================
+  @Patch('livre/:id')
+  @ApiOperation({ summary: 'Modifier un livre' })
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileFieldsInterceptor(
+      [
+        { name: 'pdfFile', maxCount: 1 },
+        { name: 'cover', maxCount: 1 },
+      ],
+      {
+        storage: diskStorage({
+          destination: (req, file, cb) => {
+            if (file.fieldname === 'pdfFile') cb(null, './uploads/pdf');
+            else if (file.fieldname === 'cover') cb(null, './uploads/images');
+          },
+          filename: (req, file, cb) => {
+            const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
+            const ext = extname(file.originalname);
+            const prefix = file.fieldname === 'pdfFile' ? 'pdf-' : 'cover-';
+            cb(null, prefix + uniqueSuffix + ext);
+          },
+        }),
+      },
+    ),
+  )
+  async updateLivre(
+    @Param('id') id: string,
+    @Body() updateLivreDto: UpdateLivreDto,
+    @UploadedFiles()
+    files: { pdfFile?: Express.Multer.File[]; cover?: Express.Multer.File[] },
+  ) {
+    const livreId = parseInt(id, 10);
+    if (isNaN(livreId)) throw new BadRequestException('ID invalide');
+
+    const pdfFile = files?.pdfFile?.[0];
+    const coverFile = files?.cover?.[0];
+
+    return this.adminService.updateLivre(
+      livreId,
+      updateLivreDto,
+      pdfFile,
+      coverFile,
+    );
+  }
+
+  // =========================
+  // LISTE LIVRES
+  // =========================
+  @Get('livre')
+  @ApiOperation({ summary: 'Lister tous les livres' })
+  getAllLivres() {
     return this.adminService.getAllLivres();
   }
-
-  @Get('livres/:id')
-  async getLivreById(@Param('id', ParseIntPipe) id: number) {
-    return this.adminService.getLivreById(id);
-  }
-
-  // === CHAPITRES ===
-
-  @UseGuards(JwtAuthGuard)
-  @Post('chapitres')
-  async ajouterChapitre(@Body() data: UpdateChapitreDto) {
-    return this.adminService.ajouterChapitre(data);
-  }
-
-  @UseGuards(JwtAuthGuard)
-  @Put('chapitres/:id')
-  async modifierChapitre(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() data: UpdateChapitreDto,
-  ) {
-    return this.adminService.modifierChapitre(id, data);
-  }
-
-  @UseGuards(JwtAuthGuard)
-  @Delete('chapitres/:id')
-  async supprimerChapitre(@Param('id', ParseIntPipe) id: number) {
-    return this.adminService.supprimerChapitre(id);
-  }
-
-  // === AUDIOS ===
-
-  @UseGuards(JwtAuthGuard)
-  @Post('audios')
-  async ajouterAudio(@Body() data: CreateAudioDto) {
-    return this.adminService.ajouterAudio(data);
-  }
-
-  @UseGuards(JwtAuthGuard)
-  @Put('audios/:id')
-  async modifierAudio(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() data: CreateAudioDto,
-  ) {
-    return this.adminService.modifierAudio(id, data);
-  }
-
-  @UseGuards(JwtAuthGuard)
-  @Delete('audios/:id')
-  async supprimerAudio(@Param('id', ParseIntPipe) id: number) {
-    return this.adminService.supprimerAudio(id);
-  }
 }
- 

@@ -1,29 +1,26 @@
 /* eslint-disable prettier/prettier */
-import {Entity,PrimaryGeneratedColumn,Column,ManyToOne,JoinColumn,} from 'typeorm';
-import { Chapitre } from 'src/Chapitre/Chapitre.entite';
+import { Entity, PrimaryGeneratedColumn, Column, ManyToOne } from "typeorm";
+import { Livre } from "../livre/livre.entite";
+
+@Entity()
+export class Audio {
+  @PrimaryGeneratedColumn()
+  id!: number;
+
   
-  @Entity('audios')
-  export class Audio {
-    @PrimaryGeneratedColumn()
-    id: number;
-  
-    @Column()
-    url: string;
-  
-    @Column()
-    format: string;
-  
-    @Column()
-    langue: string;
-  
-    // Relation avec Chapitre
-    @ManyToOne(() => Chapitre, (chapitre) => chapitre.audios, {
-      onDelete: 'CASCADE',
-    })
-    @JoinColumn({ name: 'idChapitre' })
-    chapitre: Chapitre;
-  
-    @Column()
-    idChapitre: number;
-  }
-  
+  @Column()
+  fichierUrl!: string;
+
+
+  @Column()
+  fichierAudio!: string;
+
+  @Column()
+  pageDebut!: number;
+
+  @Column()
+  pageFin!: number;
+
+  @ManyToOne(() => Livre, (livre) => livre.audios ,{ onDelete: 'CASCADE' })
+  livre!: Livre;
+}

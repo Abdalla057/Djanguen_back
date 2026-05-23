@@ -1,22 +1,34 @@
-/* eslint-disable prettier/prettier */
-// src/auth/auth.module.ts
-// src/auth/auth.module.ts
-import { Module } from '@nestjs/common';
-import { JwtModule } from '@nestjs/jwt';
-import { AuthService } from './auth.service';
-import { AuthController } from './auth.controller';
-import { AdminModule } from 'src/admin/admin.module'; // ✅ Assure-toi que AdminModule est importé ici
-import { JwtStrategy } from './JWT';
+import { Module, forwardRef } from "@nestjs/common";
+import { JwtModule } from "@nestjs/jwt";
+
+import { AuthController } from "./auth.controller";
+import { AuthService } from "./auth.service";
+
+import { JwtStrategy } from "./jwt.strategy";
+import { GoogleStrategy } from "./strategies/strategy";
+
+import { UtilisateurModule } from "../utilisateur/utilisateur.module";
+import { ProfilModule } from "../Profil/profil.module";
 
 @Module({
   imports: [
-    AdminModule, // Assure-toi que AdminModule est bien dans les imports
+    forwardRef(() => UtilisateurModule),
+
+    forwardRef(() => ProfilModule),
+
     JwtModule.register({
-      secret: 'maCleSecreteJWT', // Utilisation de la clé codée en dur
-      signOptions: { expiresIn: '1d' }, // Le token expire après 1 jour
+      secret: process.env.JWT_SECRET || "SECRET_KEY_123",
+
+      signOptions: {
+        expiresIn: "7d",
+      },
     }),
   ],
+
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy],
+
+  providers: [AuthService, JwtStrategy, GoogleStrategy],
+
+  exports: [AuthService, JwtModule],
 })
 export class AuthModule {}

@@ -1,16 +1,15 @@
 /* eslint-disable prettier/prettier */
+// src/audio/audio.module.ts
 import { Module } from '@nestjs/common';
-import { AudioService } from './audio.service';
-import { AdminService } from 'src/admin/admin.service';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { AdminController } from 'src/admin/admin.controller';
+import { TypeOrmModule } from "@nestjs/typeorm";
+import { Audio } from './audio.entite';
+import { Page } from '../page/page.entite';
 
+import { AudioController } from './audio.controller';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Audio])],
-  controllers: [AdminController],
-  providers: [AudioService, AdminService],
+  imports: [TypeOrmModule.forFeature([Audio, Page])],
+  providers: [],
+  controllers: [AudioController],
 })
 export class AudioModule {}
-
-
