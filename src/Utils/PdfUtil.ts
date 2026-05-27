@@ -1,6 +1,6 @@
 /* eslint-disable prettier/prettier */
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
-/* eslint-disable @typescript-eslint/no-unsafe-call */
+ 
+ 
 import * as path from 'path';
 import * as fs from 'fs';
 import * as Poppler from 'pdf-poppler';

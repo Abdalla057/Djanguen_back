@@ -7,11 +7,6 @@ export class Audio {
   @PrimaryGeneratedColumn()
   id!: number;
 
-  
-  @Column()
-  fichierUrl!: string;
-
-
   @Column()
   fichierAudio!: string;
 

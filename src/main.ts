@@ -1,114 +1,106 @@
 /* eslint-disable prettier/prettier */
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
 /* eslint-disable @typescript-eslint/no-unsafe-call */
+/* eslint-disable @typescript-eslint/no-unsafe-member-access */
 
 import { NestFactory } from '@nestjs/core';
 
-import {
-  NestExpressApplication,
-} from '@nestjs/platform-express';
+import { NestExpressApplication } from '@nestjs/platform-express';
 
 import { AppModule } from './app.module';
 
 import { join } from 'path';
 
 /* ================= SWAGGER ================= */
-import { SwaggerModule,DocumentBuilder} from '@nestjs/swagger';
-
-const PORT = 3000;
+import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import { ValidationPipe } from '@nestjs/common';
 
 /* =========================================================
-   CORS
+   CONFIGURATION
 ========================================================= */
+const PORT = 3000;
+
 const CORS_OPTIONS = {
   origin: [
     'http://localhost:5173',
     'http://localhost:5174',
   ],
+
   credentials: true,
 };
 
+/* =========================================================
+   BOOTSTRAP
+========================================================= */
 async function bootstrap() {
 
   /* =========================================================
      CREATE APP
   ========================================================= */
-  const app =
-    await NestFactory.create<NestExpressApplication>(
-      AppModule,
-    );
+  const app =await NestFactory.create<NestExpressApplication>( AppModule, );
 
   /* =========================================================
-     1. ENABLE CORS
+     ENABLE CORS
   ========================================================= */
   app.enableCors(CORS_OPTIONS);
 
   /* =========================================================
-     2. STATIC FILES
-     uploads/images
-     uploads/pdf
-     uploads/audio
+     GLOBAL VALIDATION PIPE
   ========================================================= */
-  app.useStaticAssets(
-    join(process.cwd(), 'uploads'),
+  app.useGlobalPipes(new ValidationPipe({ transform: true }));
+
+  /* =========================================================
+     STATIC FILES
+     Accessible via:
+     http://localhost:3000/uploads/nom-fichier
+  ========================================================= */
+  app.useStaticAssets( join(process.cwd(), 'uploads'),
     {
       prefix: '/uploads/',
     },
   );
 
   /* =========================================================
-     3. CONTENT SECURITY POLICY
+     CONTENT SECURITY POLICY
   ========================================================= */
-  app.use((req, res, next) => {
+  app.use((req, res, next) => {res.setHeader('Content-Security-Policy',
+      [ "default-src 'self'",
 
-    res.setHeader(
-      'Content-Security-Policy',
-      [
-        "default-src 'self'",
+        "script-src 'self' 'unsafe-inline'",
+
+        "style-src 'self' 'unsafe-inline'",
+
         "img-src 'self' data: blob: http://localhost:3000",
+
         "media-src 'self' blob: http://localhost:3000",
       ].join('; '),
     );
 
     next();
-
   });
 
   /* =========================================================
-     4. SWAGGER CONFIGURATION
+     SWAGGER CONFIGURATION
   ========================================================= */
-  const config = new DocumentBuilder()
+  const swaggerConfig =new DocumentBuilder().setTitle('API Gestion Livres').setDescription(
+        'Documentation API NestJS : livres, pages, audios, utilisateurs',
+      )
 
-    .setTitle('API Gestion Livres')
+      .setVersion('1.0')
 
-    .setDescription(
-      'Documentation de l’API NestJS pour la gestion des livres, pages, audios et utilisateurs.',
-    )
+      .addBearerAuth(
+        {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'JWT',
+        },
+        'access-token',
+      )
 
-    .setVersion('1.0')
+      .build();
 
-    .addBearerAuth(
-      {
-        type: 'http',
-        scheme: 'bearer',
-        bearerFormat: 'JWT',
-      },
-      'access-token',
-    )
+  const swaggerDocument =SwaggerModule.createDocument(app,swaggerConfig,);
 
-    .build();
-
-  const document =
-    SwaggerModule.createDocument(
-      app,
-      config,
-    );
-
-  SwaggerModule.setup(
-    'api',
-    app,
-    document,
-    {
+  SwaggerModule.setup('api',app,swaggerDocument,{
       swaggerOptions: {
         persistAuthorization: true,
       },
@@ -116,22 +108,22 @@ async function bootstrap() {
   );
 
   /* =========================================================
-     5. START SERVER
+     START SERVER
   ========================================================= */
   await app.listen(PORT);
 
   console.log(`
-===================================================
-  Serveur       → http://localhost:${PORT}
-  Swagger       → http://localhost:${PORT}/api
-
-  Uploads       → http://localhost:${PORT}/uploads/
-  Images        → http://localhost:${PORT}/uploads/images/
-  PDF           → http://localhost:${PORT}/uploads/pdf/
-  Audio         → http://localhost:${PORT}/uploads/audio/
-===================================================
+===========================================================
+🚀 Serveur lancé
+-----------------------------------------------------------
+📍 API       : http://localhost:${PORT}
+📘 Swagger  : http://localhost:${PORT}/api
+📁 Uploads  : http://localhost:${PORT}/uploads
+===========================================================
   `);
-
 }
 
+/* =========================================================
+   RUN APPLICATION
+========================================================= */
 void bootstrap();

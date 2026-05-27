@@ -20,16 +20,15 @@ export interface JwtPayload {
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor() {
+    const secret = process.env.JWT_SECRET;
+    if (!secret) {
+      throw new Error('JWT_SECRET is not defined');
+    }
+
     super({
-      //  Récupère le token depuis: Authorization: Bearer <token>
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
-
-      //  refuse les tokens expirés
       ignoreExpiration: false,
-
-      //  secret JWT (doit être IDENTIQUE au sign())
-      secretOrKey:
-        process.env.JWT_SECRET || 'SECRET_KEY_123',
+      secretOrKey: secret,
     });
   }
 
