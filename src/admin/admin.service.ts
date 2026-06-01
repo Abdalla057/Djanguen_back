@@ -6,6 +6,7 @@ import { Livre } from '../livre/livre.entite';
 import { Page } from '../page/page.entite';
 import { Audio } from '../audio/audio.entite';
 import { UpdateLivreDto } from '../livre/DTO/update-livre.dto';
+import { existsSync } from 'fs';
 
 
 import * as fs from 'fs/promises';
@@ -48,6 +49,9 @@ export class AdminService {
       fichierPdf: pdfFile.filename,
       cover: coverFile.filename,
     });
+     console.log('✅ Livre ID:', livre.id);
+     console.log('📄 PDF path:', pdfFile.path);
+     console.log('📄 PDF existe:', existsSync(pdfFile.path));  
 
     await this.splitPdfIntoImages(pdfFile.path, livre);
 

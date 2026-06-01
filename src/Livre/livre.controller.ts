@@ -1,13 +1,8 @@
 /* eslint-disable prettier/prettier */
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Param } from '@nestjs/common';
 import { AdminService } from '../admin/admin.service';
-import { Livre } from './livre.entite';
 
-import {
-  ApiTags,
-  ApiOperation,
-  ApiResponse,
-} from '@nestjs/swagger';
+import { ApiTags } from '@nestjs/swagger';
 
 @ApiTags('Livres')
 @Controller('livres')
@@ -15,17 +10,18 @@ export class LivreController {
   constructor(private readonly adminService: AdminService) {}
 
   // =========================
-  // LISTE DES LIVRES
+  // LIST ALL LIVRES
   // =========================
   @Get()
-  @ApiOperation({ summary: 'Récupérer tous les livres' })
-  @ApiResponse({
-    status: 200,
-    description: 'Liste des livres récupérée avec succès',
-    type: Livre,
-    isArray: true,
-  })
-  async getAllLivres(): Promise<Livre[]> {
-    return await this.adminService.getAllLivres();
+  getAll() {
+    return this.adminService.getAllLivres();
+  }
+
+  // =========================
+  // GET ONE LIVRE
+  // =========================
+  @Get(':id')
+  getOne(@Param('id') id: string) {
+    return this.adminService.getLivreById(Number(id));
   }
 }

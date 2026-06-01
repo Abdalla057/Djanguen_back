@@ -1,7 +1,8 @@
 /* eslint-disable prettier/prettier */
 
-import { Entity, PrimaryGeneratedColumn, Column, OneToOne, JoinColumn } from "typeorm";
-
+import { Entity, PrimaryGeneratedColumn, Column, OneToOne, OneToMany, JoinColumn } from "typeorm";
+import { Recherche } from "../recherche/recherche.entite";
+import {Lecture } from "../lecture/lecture.entite"
 import { Profil } from "../Profil/profil.entite";
 
 @Entity("utilisateur")
@@ -62,5 +63,11 @@ export class Utilisateur {
     })
 
     statut!: "ACTIF" | "INACTIF";
+
+    @OneToMany(() => Lecture, (lectures) => lectures.utilisateur)
+    lectures!: Lecture[];
+
+    @OneToMany(() => Recherche, (recherche) => recherche.utilisateur)
+    recherches!: Recherche[];
 
 }

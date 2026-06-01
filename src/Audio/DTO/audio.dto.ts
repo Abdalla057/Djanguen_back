@@ -9,7 +9,7 @@ export class CreateAudioDto {
     description: "Page de début de l’audio",
     minimum: 1,
   })
-  @Transform(({ value }) => parseInt(value, 10))
+  @Transform(({ value }) => parseInt(value , 10))
   @IsInt({ message: "pageDebut doit être un entier" })
   @Min(1, { message: "pageDebut doit être supérieur ou égal à 1" })
   pageDebut!: number;

@@ -1,12 +1,12 @@
 /* eslint-disable prettier/prettier */
 
 import { ApiProperty } from '@nestjs/swagger';
-import { IsInt, Min } from 'class-validator';
+import { IsInt, Min, IsOptional } from 'class-validator';
 
 export class SaveHistoriqueDto {
   @ApiProperty({
     example: 1,
-    description: 'ID de l’utilisateur',
+    description: "ID de l'utilisateur",
   })
   @IsInt()
   utilisateurId!: number;
@@ -21,7 +21,6 @@ export class SaveHistoriqueDto {
   @ApiProperty({
     example: 5,
     description: 'Dernière page lue',
-    minimum: 1,
   })
   @IsInt()
   @Min(1)
@@ -29,10 +28,19 @@ export class SaveHistoriqueDto {
 
   @ApiProperty({
     example: 2,
-    description: 'Dernier audio écouté (ID ou index)',
-    minimum: 0,
+    description: 'Dernier audio écouté',
   })
   @IsInt()
   @Min(0)
   derniereAudio!: number;
+
+  @ApiProperty({
+    example: 765,
+    description: "Position de lecture de l'audio en secondes",
+    required: false,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  positionAudio?: number;
 }

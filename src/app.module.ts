@@ -3,7 +3,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
-import {WebsocketModule} from "./webSocket/websocket.module";
+
 
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -24,6 +24,11 @@ import { LivreModule } from './livre/livre.module';
 import { PageModule } from './page/page.module';
 import { UtilisateurModule } from './utilisateur/utilisateur.module';
 import { ProfilModule } from './Profil/profil.module';
+//derniere mise a jour
+import { LectureModule } from './lecture/lecture.module';
+import { RechercheModule } from './recherche/recherche.module';
+import {WebsocketModule} from "./webSocket/websocket.module";
+import { EtatsModule } from './etats/etats.module';
 
 import { UtilisateurService } from './utilisateur/utilisateur.service';
 
@@ -73,6 +78,9 @@ import { UtilisateurService } from './utilisateur/utilisateur.service';
          UtilisateurModule,
          ProfilModule,
       WebsocketModule,
+      EtatsModule,
+      LectureModule,
+      RechercheModule,
     ],
 
      controllers: [AppController],

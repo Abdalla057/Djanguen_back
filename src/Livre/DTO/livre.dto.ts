@@ -12,7 +12,7 @@ export class CreateLivreDto {
   })
   @IsString()
   @IsNotEmpty()
-  titre!: string;
+  titre?: string;
 
   @ApiProperty({
     example: 'Auteur X',
@@ -20,7 +20,7 @@ export class CreateLivreDto {
   })
   @IsString()
   @IsNotEmpty()
-  auteur!: string;
+  auteur?: string;
 
   @ApiProperty({
     example: 'Description du livre',
@@ -29,7 +29,7 @@ export class CreateLivreDto {
   @IsString()
   @IsNotEmpty()
   @MinLength(10)
-  description!: string;
+  description?: string;
 
   @ApiProperty({
     example: 'Religion',
@@ -37,5 +37,5 @@ export class CreateLivreDto {
   })
   @IsString()
   @IsNotEmpty()
-  categorie!: string;
+  categorie?: string;
 }

@@ -5,17 +5,17 @@ import { Livre } from "../livre/livre.entite";
 @Entity()
 export class Audio {
   @PrimaryGeneratedColumn()
-  id!: number;
+  id?: number;
 
   @Column()
-  fichierAudio!: string;
+  fichierAudio?: string;
 
   @Column()
-  pageDebut!: number;
+  pageDebut?: number;
 
   @Column()
   pageFin!: number;
 
   @ManyToOne(() => Livre, (livre) => livre.audios ,{ onDelete: 'CASCADE' })
-  livre!: Livre;
+  livre?: Livre;
 }

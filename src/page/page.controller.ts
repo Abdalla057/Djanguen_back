@@ -1,5 +1,5 @@
 /* eslint-disable prettier/prettier */
-import { Controller, Get, Param } from '@nestjs/common';
+import { Controller, Get, Param, ParseIntPipe } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
@@ -17,7 +17,7 @@ import {
 export class PageController {
   constructor(
     @InjectRepository(Page)
-    private repo: Repository<Page>,
+    private readonly repo: Repository<Page>,
   ) {}
 
   // =========================
@@ -32,9 +32,16 @@ export class PageController {
     type: Page,
     isArray: true,
   })
-  findByLivre(@Param('livreId') livreId: number) {
+  async findByLivre(
+    @Param('livreId', ParseIntPipe) livreId: number,
+  ) {
     return this.repo.find({
-      where: { livre: { id: livreId } },
+      where: {
+        livre: { id: livreId },
+      },
+      order: {
+        numero: 'ASC', // 🔥 IMPORTANT: ordre correct des pages
+      },
     });
   }
 }

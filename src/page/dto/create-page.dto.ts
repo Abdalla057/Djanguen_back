@@ -11,7 +11,7 @@ export class CreatePageDto {
   })
   @IsInt()
   @Min(1)
-  numero!: number;
+  numero?: number;
 
   @ApiPropertyOptional({
     example: 'Contenu de la page extrait du PDF',
