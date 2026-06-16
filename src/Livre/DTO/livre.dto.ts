@@ -38,4 +38,12 @@ export class CreateLivreDto {
   @IsString()
   @IsNotEmpty()
   categorie?: string;
+  
+  @ApiProperty({
+    example: 'Tag1, Tag2',
+    description: 'Tags associés au livre',
+  })
+  @IsString()
+  @IsNotEmpty()
+  tag?: string
 }

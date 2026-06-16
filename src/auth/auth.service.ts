@@ -3,7 +3,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return */
 /* eslint-disable @typescript-eslint/no-unused-vars */
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
-/* eslint-disable prettier/prettier */
 
 import {
   Injectable,
@@ -40,8 +39,7 @@ export class AuthService {
      INSCRIPTION
   ========================================================= */
   async register(dto: RegisterDto) {
-    const existingUser =
-      await this.utilisateurService.findByEmail(dto.email);
+    const existingUser = await this.utilisateurService.findByEmail(dto.email);
 
     if (existingUser) {
       throw new BadRequestException('Email déjà utilisé');
@@ -53,40 +51,40 @@ export class AuthService {
       throw new BadRequestException('Le pseudo est obligatoire');
     }
 
-    const existingPseudo =
-      await this.utilisateurService.findByPseudo(pseudo);
+    const existingPseudo = await this.utilisateurService.findByPseudo(pseudo);
 
     if (existingPseudo) {
       throw new BadRequestException('Pseudo déjà utilisé');
     }
 
-    const hashedPassword = await bcrypt.hash(
-      dto.motDePasse,
-      10,
-    );
+    const hashedPassword = await bcrypt.hash(dto.motDePasse, 10);
 
-    const utilisateur =
-      await this.utilisateurService.create({
-        nomUtilisateur: dto.nomUtilisateur,
-        prenomUtilisateur: dto.prenomUtilisateur,
-        pseudo,
-        email: dto.email,
-        motDePasse: hashedPassword,
-        role: 'USER',
-      });
-
-    await this.profilService.createForUser(
-      utilisateur.id.toString(),
+    const utilisateur = await this.utilisateurService.create({
+      nomUtilisateur: dto.nomUtilisateur,
+      prenomUtilisateur: dto.prenomUtilisateur,
       pseudo,
-    );
+      email: dto.email,
+      motDePasse: hashedPassword,
+      role: 'USER',
+    });
 
-    const token =
-      this.signAccessToken(utilisateur);
+    console.log('✅ Utilisateur créé id:', utilisateur.id);
+
+    try {
+      const profil = await this.profilService.createForUser(
+        utilisateur.id.toString(),
+        pseudo,
+      );
+      console.log('✅ Profil créé id:', profil.id);
+    } catch (err) {
+      console.error('❌ Erreur création profil:', err);
+    }
+
+    const token = this.signAccessToken(utilisateur);
 
     return {
       token,
-      utilisateur:
-        this.sanitizeUser(utilisateur),
+      utilisateur: this.sanitizeUser(utilisateur),
     };
   }
 
@@ -94,13 +92,10 @@ export class AuthService {
      LOGIN CLASSIQUE
   ========================================================= */
   async login(dto: LoginDto) {
-    const utilisateur =
-      await this.utilisateurService.findByEmail(dto.email);
+    const utilisateur = await this.utilisateurService.findByEmail(dto.email);
 
     if (!utilisateur) {
-      throw new UnauthorizedException(
-        'Email ou mot de passe invalide',
-      );
+      throw new UnauthorizedException('Email ou mot de passe invalide');
     }
 
     const passwordValid = await bcrypt.compare(
@@ -109,18 +104,14 @@ export class AuthService {
     );
 
     if (!passwordValid) {
-      throw new UnauthorizedException(
-        'Email ou mot de passe invalide',
-      );
+      throw new UnauthorizedException('Email ou mot de passe invalide');
     }
 
-    const token =
-      this.signAccessToken(utilisateur);
+    const token = this.signAccessToken(utilisateur);
 
     return {
       token,
-      utilisateur:
-        this.sanitizeUser(utilisateur),
+      utilisateur: this.sanitizeUser(utilisateur),
     };
   }
 
@@ -128,45 +119,43 @@ export class AuthService {
      LOGIN GOOGLE
   ========================================================= */
   async loginWithGoogle(googleUser: GoogleUser) {
-    let utilisateur =
-      await this.utilisateurService.findByEmail(
-        googleUser.email,
-      );
+    let utilisateur = await this.utilisateurService.findByEmail(googleUser.email);
 
     if (!utilisateur) {
       const pseudo =
-        googleUser.email?.split('@')[0] ||
-        `user_${Date.now()}`;
+        googleUser.email?.split('@')[0] || `user_${Date.now()}`;
 
-      utilisateur =
-        await this.utilisateurService.create({
-          email: googleUser.email,
-          nomUtilisateur:
-            googleUser.nom ?? 'GoogleUser',
-          prenomUtilisateur:
-            googleUser.prenom ?? '',
-          pseudo,
-          role: 'USER',
-        });
-
-      await this.profilService.createForUser(
-        utilisateur.id.toString(),
+      utilisateur = await this.utilisateurService.create({
+        email: googleUser.email,
+        nomUtilisateur: googleUser.nom ?? 'GoogleUser',
+        prenomUtilisateur: googleUser.prenom ?? '',
         pseudo,
-      );
+        role: 'USER',
+      });
+
+      console.log('✅ Utilisateur Google créé id:', utilisateur.id);
+
+      try {
+        const profil = await this.profilService.createForUser(
+          utilisateur.id.toString(),
+          pseudo,
+        );
+        console.log('✅ Profil Google créé id:', profil.id);
+      } catch (err) {
+        console.error('❌ Erreur création profil Google:', err);
+      }
     }
 
-    const token =
-      this.signAccessToken(utilisateur);
+    const token = this.signAccessToken(utilisateur);
 
     return {
       token,
-      utilisateur:
-        this.sanitizeUser(utilisateur),
+      utilisateur: this.sanitizeUser(utilisateur),
     };
   }
 
   /* =========================================================
-     SIGN JWT (CORRIGÉ)
+     SIGN JWT
   ========================================================= */
   signAccessToken(utilisateur: any) {
     return this.jwtService.sign(
@@ -177,10 +166,7 @@ export class AuthService {
         pseudo: utilisateur.pseudo,
       },
       {
-        secret:
-          process.env.JWT_SECRET ||
-          'SECRET_KEY_123',
-
+        secret: process.env.JWT_SECRET || 'SECRET_KEY_123',
         expiresIn: '1d',
       },
     );
@@ -190,9 +176,7 @@ export class AuthService {
      REMOVE PASSWORD
   ========================================================= */
   private sanitizeUser(utilisateur: any) {
-    const { motDePasse, ...safeUser } =
-      utilisateur;
-
+    const { motDePasse, ...safeUser } = utilisateur;
     return safeUser;
   }
 }

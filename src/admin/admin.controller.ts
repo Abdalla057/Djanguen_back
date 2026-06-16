@@ -28,6 +28,7 @@ class UpdateLivreBodyDto {
   @IsString() auteur?:      string;
   @IsString() description?: string;
   @IsString() categorie?:   string;
+  @IsString() tag?:         string;
 }
 
 class CreateAudioBodyDto {

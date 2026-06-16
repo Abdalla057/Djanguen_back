@@ -28,6 +28,9 @@ export class Livre {
   @Column({ nullable: true })
   categorie!: string;
 
+  @Column({ nullable: true })
+  tag!: string;
+
   // 🔥 relation correcte
   @OneToMany(() => Page, page => page.livre)
   pages!: Page[];
@@ -40,5 +43,6 @@ export class Livre {
 
   @OneToMany(() => Lecture, lecture => lecture.livre)
   lecture!: Lecture[];
+  
 
 }

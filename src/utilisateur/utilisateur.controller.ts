@@ -1,6 +1,6 @@
 /* eslint-disable prettier/prettier */
 
-    import { Body, Controller, Get, Param, Patch, Delete, ParseIntPipe, Req, UseGuards } from '@nestjs/common';
+    import { Body, Controller, Get, Param, Patch, Delete, ParseIntPipe, Req, UseGuards, UseInterceptors, UploadedFile } from '@nestjs/common';
 
     import { UtilisateurService } from './utilisateur.service';
 
@@ -9,6 +9,9 @@
     import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiParam, ApiBody } from '@nestjs/swagger';
 
     import { AuthGuard } from '@nestjs/passport';
+    import { diskStorage } from 'multer';
+    import { FileInterceptor } from '@nestjs/platform-express';
+    import { extname } from 'path';
 
     @ApiTags('Utilisateur')
     @ApiBearerAuth('access-token')
@@ -174,5 +177,22 @@
             return this.utilisateurService.remove(id);
 
         }
+      @Patch(':id/avatar')
+      @UseGuards(AuthGuard('jwt'))
+      @UseInterceptors(FileInterceptor('avatar', {
+          storage: diskStorage({
+          destination: './uploads/avatars',
+          filename: (req, file, cb) => {
+          const unique = Date.now() + '-' + Math.round(Math.random() * 1e9);
+          cb(null, `avatar-${unique}${extname(file.originalname)}`);
+        },
+       }),
+     }))
+  uploadAvatar(
+  @Param('id', ParseIntPipe) id: number,
+  @UploadedFile() file: Express.Multer.File,
+) {
+  return this.utilisateurService.updateAvatar(id, file.filename);
+}
 
-    }
+}

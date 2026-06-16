@@ -23,6 +23,7 @@ const CORS_OPTIONS = {
   origin: [
     'http://localhost:5173',
     'http://localhost:5174',
+    'https://n6m1dllv-5173.euw.devtunnels.ms'
   ],
 
   credentials: true,
